@@ -1,5 +1,5 @@
 // Live telemetry over the proxied WebSocket (/ws/telemetry).
-import { DEMO_MODE } from '../config.js';
+import { DEMO_MODE, DEMO_AIRCRAFT } from '../config.js';
 //
 // One socket for the life of the page. Reconnects with back-off (1 s → 10 s),
 // pings every 15 s so dead links are noticed, and merges every MAVLink message
@@ -32,17 +32,14 @@ export class TelemetryClient {
         if (DEMO_MODE) {
             this.link = { ws: 'open', stale: false, ageS: 0 };
             this.store.set({ link: this.link });
-            let phase = 0;
             const update = () => {
                 if (this._closed) return;
-                phase += 0.025;
-                this.t = { ...this.t, lat: 23.2599 + Math.sin(phase) * 0.0015, lon: 77.4126 + Math.cos(phase) * 0.0015,
-                    altRel: 260, altAmsl: 520, heading: (65 + phase * 8) % 360, airspeed: 31, groundspeed: 28,
-                    climb: Math.sin(phase) * 1.4, mode: 'AUTO', armed: false, battery: 87, voltage: 11.8, sats: 12, fix: '3D', ts: Date.now() };
+                this.t = { ...this.t, lat: DEMO_AIRCRAFT.lat, lon: DEMO_AIRCRAFT.lon,
+                    altRel: 260, altAmsl: 520, heading: DEMO_AIRCRAFT.heading, airspeed: 31, groundspeed: 28,
+                    climb: 0, mode: 'AUTO', armed: false, battery: 87, voltage: 11.8, sats: 12, fix: '3D', ts: Date.now() };
                 this.store.set({ telemetry: { ...this.t }, link: this.link });
             };
             update();
-            this._demoTimer = setInterval(update, 500);
             return;
         }
         this._connectNow();

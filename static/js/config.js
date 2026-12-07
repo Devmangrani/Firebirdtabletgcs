@@ -46,6 +46,7 @@ export const CFG = {
 // This build is a public, browser-only showcase. All state and actions stay in
 // the visitor's browser; no tablet or aircraft backend is contacted.
 export const DEMO_MODE = true;
+export const DEMO_AIRCRAFT = Object.freeze({ lat: 32.8863370, lon: 74.4379690, heading: 65 });
 
 export const STORAGE = {
     sidebar: 'tablet.sidebar.open',

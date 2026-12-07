@@ -8,13 +8,25 @@ browser-local mission saves. Strike execution, aircraft controls, file imports
 and offline-area downloads are previews; they do not connect to a backend.
 Map imagery and labels are streamed from Esri, so the map itself needs internet.
 
-Deploy this folder as a Vercel project with the default settings. `vercel.json`
-builds the static files into `dist`; no environment variables or backend
-services are required. To use the requested `firebirdgcs.vercel.app` address,
+In Vercel, set **Root Directory** to the repository root (`.`), not the nested
+`tablet_ui` backend folder shown in the Python requirements error. Set
+**Framework Preset** to **Other**. `vercel.json` builds the root `static/`
+directory into `dist`; no environment variables or backend services are
+required. To use the requested `firebirdgcs.vercel.app` address,
 add it under the Vercel project's **Settings → Domains** after deploying (the
 domain must be available to the Vercel account). The local Vercel CLI is not
 installed in this workspace, so deployment and domain assignment still need
 to be completed from an authenticated Vercel account.
+
+To preview it locally, from this repository root run:
+
+```bash
+npm run build
+npm run preview
+```
+
+Then open `http://localhost:4173` in your browser. `Ctrl-C` stops the local
+server.
 
 Desktop licensing and packaging: see [../LICENSING-GUIDE.md](../LICENSING-GUIDE.md) and [../packaging/README.md](../packaging/README.md).
 

@@ -6,8 +6,10 @@
 // Map objects are created once and mutated in place (setLatLng / setLatLngs),
 // never re-created per telemetry tick, so memory stays flat in long flights.
 
+import { DEMO_AIRCRAFT } from '../config.js';
+
 const TRAIL_MAX = 1500;
-const DEFAULT_CENTER = [23.2599, 77.4126];
+const DEFAULT_CENTER = [DEMO_AIRCRAFT.lat, DEMO_AIRCRAFT.lon];
 
 const UAV_COLOR = (armed) => (armed ? '#e74c3c' : '#3498db');
 
