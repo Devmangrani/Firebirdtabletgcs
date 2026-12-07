@@ -82,7 +82,63 @@ const enc = encodeURIComponent;
 // tablet server, strike backend, or aircraft agent.
 const DEMO_STORE = 'rodella.demo.missions';
 const demoRead = () => { try { return JSON.parse(localStorage.getItem(DEMO_STORE) || '[]'); } catch (_) { return []; } };
-export function makeDemoPlan(config, ingress) {
+
+function segmentRadius(a, b) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const n = dx * dx + dy * dy;
+    const t = n ? Math.max(0, Math.min(1, -(a.x * dx + a.y * dy) / n)) : 0;
+    return Math.hypot(a.x + t * dx, a.y + t * dy);
+}
+
+function routeAroundRadius(start, end, radius, count = 5) {
+    const d0 = Math.hypot(start.x, start.y);
+    const d1 = Math.hypot(end.x, end.y);
+    const direct = () => Array.from({ length: count }, (_, i) => {
+        const f = (i + 1) / (count + 1);
+        return { x: start.x + (end.x - start.x) * f, y: start.y + (end.y - start.y) * f };
+    });
+    if (segmentRadius(start, end) >= radius + 40 || d0 <= radius || d1 <= radius) return direct();
+
+    const phi0 = Math.atan2(start.y, start.x);
+    const phi1 = Math.atan2(end.y, end.x);
+    const build = (r, direction) => {
+        const alpha0 = Math.acos(r / d0);
+        const alpha1 = Math.acos(r / d1);
+        const a0 = phi0 + (direction > 0 ? alpha0 : -alpha0);
+        const a1 = phi1 + (direction > 0 ? -alpha1 : alpha1);
+        const sweep = direction > 0 ? (a1 - a0 + Math.PI * 2) % (Math.PI * 2) : -((a0 - a1 + Math.PI * 2) % (Math.PI * 2));
+        const n = Math.max(8, Math.ceil(Math.abs(sweep) / (Math.PI / 24)));
+        const path = [start, { x: r * Math.cos(a0), y: r * Math.sin(a0) }];
+        for (let i = 1; i < n; i++) {
+            const a = a0 + sweep * i / n;
+            path.push({ x: r * Math.cos(a), y: r * Math.sin(a) });
+        }
+        path.push({ x: r * Math.cos(a1), y: r * Math.sin(a1) }, end);
+        const lengths = [0];
+        for (let i = 1; i < path.length; i++) lengths.push(lengths[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y));
+        const total = lengths[lengths.length - 1];
+        const at = (f) => {
+            const d = total * f;
+            let i = 1;
+            while (i < lengths.length - 1 && lengths[i] < d) i++;
+            const leg = lengths[i] - lengths[i - 1];
+            const t = leg ? (d - lengths[i - 1]) / leg : 0;
+            return { x: path[i - 1].x + (path[i].x - path[i - 1].x) * t, y: path[i - 1].y + (path[i].y - path[i - 1].y) * t };
+        };
+        const handles = Array.from({ length: count }, (_, i) => at((i + 1) / (count + 1)));
+        const chain = [start, ...handles, end];
+        return { handles, length: total, clear: chain.slice(1).every((p, i) => segmentRadius(chain[i], p) > radius + 20) };
+    };
+
+    for (let r = radius + 50; r < Math.min(d0, d1) - 20; r += 40) {
+        const paths = [build(r, 1), build(r, -1)].sort((a, b) => a.length - b.length);
+        const safe = paths.find(p => p.clear);
+        if (safe) return safe.handles;
+    }
+    return direct();
+}
+export function makeDemoPlan(config, ingress, start) {
     const [lat, lon, alt] = String(config.net).split(',').map(Number);
     const target = { lat, lon, alt };
     const heading = Number(config.heading) || 270;
@@ -91,7 +147,22 @@ export function makeDemoPlan(config, ingress) {
     const gDist = (entry - alt) / Math.tan(angle * Math.PI / 180);
     const A = destination(lat, lon, (heading + 180) % 360, gDist + (Number(config.align_dist) || 300));
     const G = destination(lat, lon, (heading + 180) % 360, gDist);
-    const points = ingress || [900, 600, 300].map(d => destination(lat, lon, (heading + 180) % 360, gDist + 300 + d));
+    let points = ingress || [900, 600, 300].map(d => destination(lat, lon, (heading + 180) % 360, gDist + 300 + d));
+    // The browser demo has no backend planner, so build the aircraft-to-run-in
+    // leg here. Keep these points editable just like the target-side ingress.
+    if (!ingress && start && Number.isFinite(start.lat) && Number.isFinite(start.lon)) {
+        // Use a straight line when it clears the G-radius; otherwise route
+        // around the circle and verify the five editable segments stay clear.
+        const scaleLon = 111320 * Math.cos(start.lat * Math.PI / 180);
+        const sx = (start.lon - lon) * scaleLon;
+        const sy = (start.lat - lat) * 110574;
+        const end = { x: (A.lon - lon) * scaleLon, y: (A.lat - lat) * 110574 };
+        points = routeAroundRadius({ x: sx, y: sy }, end, gDist).map(p => ({
+            lat: p.y / 110574 + lat,
+            lon: p.x / scaleLon + lon,
+            alt: entry,
+        }));
+    }
     const waypoints = points.map((p, i) => ({ lat: Array.isArray(p) ? p[0] : p.lat, lon: Array.isArray(p) ? p[1] : p.lon, alt: Array.isArray(p) ? p[2] : entry, editable: true, role: 'runin' }));
     waypoints.push({ lat: A.lat, lon: A.lon, alt: entry, editable: false, role: 'A' });
     return { waypoints, gothrough: { lat: G.lat, lon: G.lon, alt: entry }, align_a: A, heading_deg: heading, start: { source: 'demo' } };
@@ -99,7 +170,7 @@ export function makeDemoPlan(config, ingress) {
 async function demoRequest(method, path, body) {
     if (['/plan/preview', '/plan/straight', '/plan/recompute'].includes(path)) {
         const data = body || {};
-        return makeDemoPlan(data.config || {}, path.endsWith('/recompute') ? data.ingress_wps : null);
+        return makeDemoPlan(data.config || {}, path.endsWith('/recompute') ? data.ingress_wps : null, data.start);
     }
     if (path === '/plan' && method === 'GET') return { plans: demoRead() };
     if (path.startsWith('/plan/') && method === 'GET') return demoRead().find(x => x.name === decodeURIComponent(path.slice(6))) || {};

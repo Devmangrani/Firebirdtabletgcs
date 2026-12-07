@@ -12,6 +12,7 @@ export class PlanLayer {
         this.layer = mapView.layers.plan;
         this._points = [];   // [{graphic, editableIndex}]
         store.subscribe(['plan', 'selectedPoint'], (s) => this.render(s));
+        store.subscribe(['telemetry'], () => this._updateRouteStart());
     }
 
     pointIndexFor(graphic) {
@@ -26,11 +27,13 @@ export class PlanLayer {
         this._points.forEach(p => this.mv.unregisterDraggable(p.graphic));
         this._points = [];
         this.layer.clearLayers();
+        this._routeLine = null;
         const plan = s.plan;
         if (!plan) return;
 
-        const route = [...plan.waypoints, plan.gothrough];
-        L.polyline(this.mv.lls(route), { pane: 'plan', color: 'rgba(165,180,252,0.95)', weight: 3, interactive: false }).addTo(this.layer);
+        const nose = this.mv.uavNoseLatLng();
+        const route = [...(nose ? [nose] : []), ...plan.waypoints, plan.gothrough];
+        this._routeLine = L.polyline(this.mv.lls(route), { pane: 'plan', color: 'rgba(165,180,252,0.95)', weight: 3, interactive: false }).addTo(this.layer);
 
         let ei = 0;
         plan.waypoints.forEach((w) => {
@@ -54,5 +57,14 @@ export class PlanLayer {
                 end: (lat, lon) => this.planner.movePoint(idx, lat, lon),
             });
         });
+    }
+
+    _updateRouteStart() {
+        if (!this._routeLine) return;
+        const plan = this.store.get().plan;
+        if (!plan) return;
+        const nose = this.mv.uavNoseLatLng();
+        if (!nose) return;
+        this._routeLine.setLatLngs(this.mv.lls([nose, ...plan.waypoints, plan.gothrough]));
     }
 }

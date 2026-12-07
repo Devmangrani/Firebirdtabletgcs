@@ -72,8 +72,9 @@ export class Sidebar {
         if (link.ws === 'open') {
             if (!t.ts) { cls = 'warn'; text = 'Waiting for aircraft'; }
             else if (link.stale) { cls = 'bad'; text = `No telemetry${Number.isFinite(link.ageS) ? ` · ${Math.round(link.ageS)}s` : ''}`; }
-            else { cls = 'ok'; text = 'Demo aircraft'; }
-        } else if (link.ws === 'closed') { cls = 'bad'; text = 'Demo offline'; }
+            else { cls = 'ok'; text = ''; }
+        } else if (link.ws === 'closed') { cls = 'bad'; text = ''; }
+        chip.hidden = !text;
         chip.className = `pill ${cls}`;
         chip.lastElementChild.textContent = text;
 
@@ -270,8 +271,7 @@ export class Sidebar {
 
     _bindPlan() {
         $('btnStraight').addEventListener('click', () => {
-            const p = this.store.get().params;
-            if (!p.straight) this.store.set({ params: { ...p, straight: true } });
+            this.actions.setStraightIn();
         });
         $('btnAddPoint').addEventListener('click', () => {
             const s = this.store.get();

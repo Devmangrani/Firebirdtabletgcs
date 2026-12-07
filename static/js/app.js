@@ -391,6 +391,16 @@ const actions = {
         planner.reset();
     },
 
+    setStraightIn() {
+        const s = store.get();
+        const p = { ...s.params, straight: true };
+        if (s.target && s.telemetry && Number.isFinite(s.telemetry.lat) && Number.isFinite(s.telemetry.lon)) {
+            p.heading = Math.round(bearing(s.telemetry.lat, s.telemetry.lon, s.target.lat, s.target.lon) * 10) / 10;
+        }
+        store.set({ params: p, selectedPoint: null });
+        planner.reset();
+    },
+
     // ---- saved missions (the backend's named plans, this server's database)
 
     async refreshMissions() {

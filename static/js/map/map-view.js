@@ -95,6 +95,19 @@ export class MapView {
 
     lls(coords) { return coords.map(c => [c.lat, c.lon]); }
 
+    /** Lat/lon at the visible UAV glyph's nose, offset along its heading. */
+    uavNoseLatLng() {
+        const t = this._uav;
+        if (!t || !this.view || !Number.isFinite(t.lat) || !Number.isFinite(t.lon)) return null;
+        const center = this.view.latLngToContainerPoint([t.lat, t.lon]);
+        const heading = (Number.isFinite(t.heading) ? t.heading : 0) * Math.PI / 180;
+        const nose = this.view.containerPointToLatLng([
+            center.x + Math.sin(heading) * 17,
+            center.y - Math.cos(heading) * 17,
+        ]);
+        return { lat: nose.lat, lon: nose.lng };
+    }
+
     // ------------------------------------------------------- interactions
 
     get locked() { return this._locked; }
