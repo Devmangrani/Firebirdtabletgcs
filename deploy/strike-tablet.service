@@ -1,0 +1,28 @@
+# strike-tablet.service — systemd unit: the tablet ground station (the main GCS UI)
+# starts on boot and restarts on failure. install.sh substitutes __USER__,
+# __REPO_DIR__ and __VENV__ before installing.
+[Unit]
+Description=Rodella Strike tablet ground station (UI + own backend + offline maps)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__REPO_DIR__
+Environment=TABLET_PORT=8081
+# Environment=TABLET_MAVLINK_CONN=udpin:0.0.0.0:14553
+# Environment=TABLET_INTERPRETER=/home/__USER__/miniconda3/envs/gcs_env/bin/python
+# Offline maps: 'offline' never touches the internet; extra map folders (e.g. a
+# Terrain Route Planner map pack on a USB drive) are read in place.
+# Environment=TABLET_MAP_MODE=offline
+# Environment=TABLET_MAP_SOURCES=/media/__USER__/MAPS/Thar Offline Maps
+ExecStart=__VENV__/bin/python -m uvicorn tablet_ui.server:app --host 0.0.0.0 --port ${TABLET_PORT} --workers 1
+Restart=on-failure
+RestartSec=3
+# Only kill uvicorn on stop/restart: an in-flight strike subprocess keeps
+# controlling the aircraft and must never be killed by a server restart.
+KillMode=process
+
+[Install]
+WantedBy=multi-user.target

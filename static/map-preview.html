@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0b0f19">
+    <title>ArcGIS Map Preview</title>
+    <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+    <style>
+        html, body, #map { width: 100%; height: 100%; margin: 0; }
+        body { overflow: hidden; background: #0b0f19; font: 14px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+        #map { position: fixed; inset: 0; }
+        .map-label {
+            position: fixed;
+            z-index: 1000;
+            top: max(12px, env(safe-area-inset-top));
+            left: max(12px, env(safe-area-inset-left));
+            padding: 9px 12px;
+            border: 1px solid rgba(255,255,255,.2);
+            border-radius: 6px;
+            background: rgba(11,15,25,.88);
+            color: #e6edf5;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: .08em;
+            pointer-events: none;
+        }
+        .map-status {
+            position: fixed;
+            z-index: 1000;
+            bottom: max(28px, env(safe-area-inset-bottom));
+            left: max(12px, env(safe-area-inset-left));
+            max-width: min(360px, calc(100vw - 24px));
+            padding: 9px 12px;
+            border-radius: 6px;
+            background: rgba(11,15,25,.92);
+            color: #e6edf5;
+            font-size: 12px;
+            line-height: 1.4;
+        }
+        .leaflet-control-attribution { font-size: 10px !important; }
+    </style>
+</head>
+<body>
+    <main id="map" aria-label="Read-only ArcGIS map preview"></main>
+    <div class="map-label">READ-ONLY ARCGIS MAP</div>
+    <div class="map-status" id="mapStatus" role="status" aria-live="polite">
+        Loading ArcGIS map tiles. An internet connection is required.
+    </div>
+    <script src="vendor/leaflet/leaflet.js"></script>
+    <script>
+        const map = L.map('map', { center: [23.2599, 77.4126], zoom: 6, zoomControl: false });
+        L.control.zoom({ position: 'topright' }).addTo(map);
+
+        const imagery = L.tileLayer(
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+            {
+                maxZoom: 19,
+                attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+            },
+        );
+        const streets = L.tileLayer(
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+            {
+                maxZoom: 19,
+                attribution: 'Street map &copy; Esri, HERE, Garmin, FAO, NOAA, USGS, EPA, and NPS',
+            },
+        );
+        const topographic = L.tileLayer(
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+            {
+                maxZoom: 19,
+                attribution: 'Topographic map &copy; Esri and its data contributors',
+            },
+        );
+        const labels = L.tileLayer(
+            'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+            {
+                maxZoom: 19,
+                attribution: 'Place labels &copy; Esri and its data contributors',
+            },
+        );
+        const status = document.getElementById('mapStatus');
+        let tileLoaded = false;
+        [imagery, streets, topographic, labels].forEach((layer) => {
+            layer.on('tileload', () => {
+                tileLoaded = true;
+                status.hidden = true;
+            });
+            layer.on('tileerror', () => {
+                if (!tileLoaded) {
+                    status.textContent = 'ArcGIS tiles could not be loaded. Check your internet connection and reload.';
+                }
+            });
+        });
+
+        imagery.addTo(map);
+        labels.addTo(map);
+        L.control.layers(
+            { 'Satellite imagery': imagery, 'Street map': streets, 'Topographic map': topographic },
+            { 'Places and boundaries': labels },
+            { position: 'topright', collapsed: true },
+        ).addTo(map);
+    </script>
+</body>
+</html>

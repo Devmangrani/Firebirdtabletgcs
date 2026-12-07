@@ -1,0 +1,14 @@
+# Tablet UI server. It runs its own copy of the strike backend, so it needs the
+# backend's dependencies (strike_backend/requirements.txt) plus pymavlink for the
+# telemetry listener. The browser side needs nothing installed.
+-r ../strike_backend/requirements.txt
+pymavlink>=2.4
+uvicorn[standard]>=0.29,<1
+# Offline maps: enlarging shallower imagery tiles where deeper ones were not downloaded.
+pillow>=9
+# Adding maps from files: DEM GeoTIFFs (any projection) and browser uploads.
+rasterio>=1.3
+numpy>=1.24
+python-multipart>=0.0.9
+# Desk tracker visualisation (headless; no GUI dependency).
+opencv-python-headless>=4.8

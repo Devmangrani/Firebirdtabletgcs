@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Desk Tracker CSV Replay</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#090d14;color:#edf2f7}
+*{box-sizing:border-box}body{margin:0;padding:22px;max-width:1000px;margin:auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+h1{font-size:24px;margin:0}a{color:#8bbcff}.muted{color:#9aa7b8}
+.controls{display:flex;gap:10px;margin:20px 0;flex-wrap:wrap}
+button{border:0;border-radius:8px;padding:11px 18px;font-weight:700;cursor:pointer}
+button:disabled{opacity:.4;cursor:not-allowed}#start,#resume{background:#35c58a;color:#071b12}#pause{background:#d6a84c;color:#201704}#stop{background:#343d4b;color:#fff}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+.card,.panel{background:#141b26;border:1px solid #283244;border-radius:12px;padding:14px}
+.card small{display:block;color:#9aa7b8;margin-bottom:6px}.card strong{font-size:20px}
+canvas{width:100%;height:auto;display:block;border-radius:8px;background:#000}
+#error{color:#ff9a9a;white-space:pre-wrap;margin-top:12px}
+@media(max-width:620px){body{padding:14px}.cards{grid-template-columns:repeat(2,1fr)}}
+</style></head><body>
+<header><div><h1>Desk Tracker</h1><div class="muted">Recorded CSV replay · visualization only</div></div><a href="/">← Back to GCS</a></header>
+<div class="controls">
+<button id="start">Start replay</button><button id="pause" disabled>Pause</button>
+<button id="resume" disabled>Resume</button><button id="stop" disabled>Stop</button>
+<span id="msg" class="muted">Stopped</span>
+</div>
+<div class="cards">
+<div class="card"><small>Playback state</small><strong id="state">STOPPED</strong></div>
+<div class="card"><small>Elapsed time</small><strong id="time">—</strong></div>
+<div class="card"><small>X error</small><strong id="ex">—</strong></div>
+<div class="card"><small>Y error</small><strong id="ey">—</strong></div>
+</div>
+<section class="panel"><canvas id="view" width="640" height="700" aria-label="Recorded tracker positions and error graph"></canvas></section>
+<div id="error"></div>
+<p class="muted">This page replays a local CSV file. It does not access a camera, aircraft guidance, Pixhawk, MAVLink, or physical actuators.</p>
+<script>
+const $=id=>document.getElementById(id), canvas=$('view'), ctx=canvas.getContext('2d');
+let poll=null, latest=null;
+const call=async(path)=>{const r=await fetch(path,{method:'POST'});const d=await r.json();if(!r.ok)throw new Error(d.error||'Request failed');return d;};
+function draw(d){
+  ctx.fillStyle='#000';ctx.fillRect(0,0,640,700);
+  ctx.strokeStyle='rgb(90,90,90)';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(320,0);ctx.lineTo(320,480);ctx.moveTo(0,240);ctx.lineTo(640,240);ctx.stroke();
+  const row=d.row;
+  if(row){
+    const x=row.object_x_px,y=row.object_y_px,s=row.box_size_px;
+    ctx.strokeStyle='red';ctx.lineWidth=2;ctx.strokeRect(x-s/2,y-s/2,s,s);
+    ctx.fillStyle='red';ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='rgb(230,230,230)';ctx.font='15px monospace';
+    ctx.fillText('t '+row.time_s.toFixed(2)+' s   error x '+row.error_x_px.toFixed(1)+' px   y '+row.error_y_px.toFixed(1)+' px',12,22);
+  }
+  const top=480, gh=220, left=60, right=620, mid=590;
+  ctx.fillStyle='rgb(230,230,230)';ctx.font='13px sans-serif';ctx.fillText('Tracking error (px) vs time',12,502);
+  ctx.strokeStyle='rgb(65,65,65)';ctx.lineWidth=1;
+  for(const v of [-200,-100,0,100,200]){
+    const yy=mid-v*0.42;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke();
+    ctx.fillStyle='rgb(180,180,180)';ctx.fillText(String(v),12,yy+4);
+  }
+  const hist=d.history||[], maxT=Math.max(1,(hist.length?hist[hist.length-1].time_s:1));
+  for(const [key,color] of [['error_x_px','red'],['error_y_px','yellow']]){
+    ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();
+    hist.forEach((p,i)=>{const xx=left+(p.time_s/maxT)*(right-left), yy=mid-Math.max(-200,Math.min(200,p[key]))*.42;if(i===0)ctx.moveTo(xx,yy);else ctx.lineTo(xx,yy);});
+    ctx.stroke();
+  }
+}
+async function refresh(){
+  try{
+    const r=await fetch('/desk-tracker/api/frame'),d=await r.json();latest=d;draw(d);
+    $('state').textContent=d.state;$('time').textContent=d.row?d.row.time_s.toFixed(2)+' s':'—';
+    $('ex').textContent=d.row?d.row.error_x_px.toFixed(1)+' px':'—';
+    $('ey').textContent=d.row?d.row.error_y_px.toFixed(1)+' px':'—';
+    $('pause').disabled=d.state!=='RUNNING';$('resume').disabled=d.state!=='PAUSED';
+    $('stop').disabled=!['RUNNING','PAUSED','FINISHED'].includes(d.state);
+    $('start').disabled=['RUNNING','PAUSED'].includes(d.state);
+    if(['FINISHED','STOPPED','ERROR'].includes(d.state)&&poll){clearInterval(poll);poll=null;}
+  }catch(e){$('error').textContent=e.message;}
+}
+function beginPolling(){if(!poll)poll=setInterval(refresh,33);refresh();}
+$('start').onclick=async()=>{try{$('error').textContent='';const d=await call('/desk-tracker/api/start');$('msg').textContent=d.message+' · '+d.total+' rows';beginPolling();}catch(e){$('error').textContent=e.message;refresh();}};
+$('pause').onclick=async()=>{await call('/desk-tracker/api/pause');refresh();};
+$('resume').onclick=async()=>{await call('/desk-tracker/api/resume');beginPolling();};
+$('stop').onclick=async()=>{await call('/desk-tracker/api/stop');$('msg').textContent='Stopped';refresh();};
+draw({row:null,history:[]});refresh();
+</script></body></html>

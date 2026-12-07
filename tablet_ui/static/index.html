@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#0b0f19">
+    <meta name="tablet-build" content="__BUILD__">
+    <meta http-equiv="Cache-Control" content="no-store">
+    <title>Rodella Strike</title>
+    <link rel="icon" href="img/icon.svg?v=__BUILD__" type="image/svg+xml">
+    <!-- Everything is served by this ground station: no internet needed. -->
+    <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=__BUILD__">
+    <link rel="stylesheet" href="css/app.css?v=__BUILD__">
+</head>
+<body>
+<div id="app" class="sidebar-open">
+
+    <div id="map" aria-label="Map"></div>
+
+    <!-- Left sidebar -->
+    <aside class="sidebar" id="sidebar" aria-label="Flight panel">
+        <button type="button" class="sidebar-handle" id="sidebarHandle" aria-label="Toggle panel" aria-expanded="true"><span class="chev"></span></button>
+
+        <header class="side-head">
+            <div class="brand">
+                <img class="brand-mark" src="/assets/img/icon.svg?v=__BUILD__" width="28" height="28" alt="">
+                <div class="brand-text"><span class="brand-name">RODELLA</span><span class="brand-product">Strike GCS</span></div>
+            </div>
+            <div class="pills">
+                <span class="pill" id="chipLink"><i class="dot"></i><span>Connecting</span></span>
+                <span class="pill" id="chipMode">--</span>
+                <span class="pill" id="chipArmed">Disarmed</span>
+                <span class="pill" id="chipBattery" hidden></span>
+                <span class="pill" id="chipMaps" title="Offline maps"><i class="dot"></i><span>Maps</span></span>
+            </div>
+            <div class="seg" role="toolbar" aria-label="Map controls">
+                <button type="button" class="seg-btn" id="btnFollow" aria-pressed="true">Follow UAV</button>
+                <button type="button" class="seg-btn" id="btnCenterTarget" disabled>Show target</button>
+                <button type="button" class="seg-btn" id="btnSettings">Settings</button>
+                <!-- <button class="seg-btn" type="button" id="deskTrackerOpen">Desk tracker</button> -->
+            </div>
+        </header>
+
+        <div class="sidebar-scroll">
+
+            <!-- <section class="panel desk-tracker-panel" id="deskTrackerPanel" aria-labelledby="deskTrackerTitle">
+                <div class="panel-head"><h2 class="panel-title" id="deskTrackerTitle">Desk Tracker</h2><b class="desk-state" id="deskState">STOPPED</b></div>
+                <fieldset class="desk-layout-picker"><legend>Choose target category</legend><div class="desk-layout-options" role="radiogroup" aria-label="Desk tracker target category">
+                    <button type="button" data-category-choice="A" role="radio" aria-checked="true"><b>A</b><span>Vehicles &amp; Armored Units</span></button><button type="button" data-category-choice="B" role="radio" aria-checked="false"><b>B</b><span>Buildings &amp; Fortifications</span></button><button type="button" data-category-choice="C" role="radio" aria-checked="false"><b>C</b><span>Critical Infrastructure</span></button><button type="button" data-category-choice="D" role="radio" aria-checked="false"><b>D</b><span>Aerial Targets</span></button><button type="button" data-category-choice="E" role="radio" aria-checked="false"><b>E</b><span>Radar &amp; Air Defense Systems</span></button>
+                </div><p class="desk-layout-description" id="deskLayoutDescription" aria-live="polite">Selected: Vehicles &amp; Armored Units</p></fieldset>
+                <div class="desk-actions"><button type="button" class="btn btn-primary" id="deskStart">Start replay</button><button type="button" class="btn" id="deskStop" disabled>Stop</button></div>
+                <div class="desk-metrics"><span>Time <b id="deskTime">—</b></span><span>Δx <b id="deskX">—</b></span><span>Δy <b id="deskY">—</b></span></div>
+                <iframe class="desk-video" id="deskVideo" title="Desk tracker visualization" loading="lazy" src="/desk-tracker/api/video"></iframe>
+                <p class="desk-error" id="deskError" role="status"></p>
+                <a class="desk-full" href="/desk-tracker" target="_blank" rel="noopener">Open full tracker ↗</a>
+            </section> -->
+
+            <!-- Telemetry -->
+            <section class="panel">
+                <div class="panel-head"><h2 class="panel-title">Telemetry</h2></div>
+                <div class="rows">
+                    <div class="row"><span>Altitude</span><b><span id="tAlt">--</span> m</b></div>
+                    <div class="row"><span>Airspeed</span><b id="tAs">-- m/s</b></div>
+                    <div class="row"><span>Ground speed</span><b><span id="tGs">--</span> m/s</b></div>
+                    <div class="row"><span>Heading</span><b id="tHdg">--</b></div>
+                    <div class="row"><span>Climb</span><b><span id="tClimb">--</span> m/s</b></div>
+                    <div class="row"><span>GPS</span><b id="tGps">--</b></div>
+                </div>
+            </section>
+
+            <!-- Target -->
+            <section class="panel" id="targetCard">
+                <div class="panel-head">
+                    <h2 class="panel-title">Target</h2>
+                    <button type="button" class="text-btn" id="btnClearTarget" hidden>Clear</button>
+                </div>
+                <div id="targetEmpty">
+                    <p class="empty" id="targetEmptyText">Tap the map to place the target, or enter its coordinates.</p>
+                    <div class="field-grid">
+                        <label class="field"><span>Latitude</span><input type="text" inputmode="decimal" id="inManLat" autocomplete="off" placeholder="33.364490"></label>
+                        <label class="field"><span>Longitude</span><input type="text" inputmode="decimal" id="inManLon" autocomplete="off" placeholder="74.319430"></label>
+                        <label class="field"><span>Altitude (m above home)</span><input type="text" inputmode="decimal" id="inManAlt" autocomplete="off" value="0"></label>
+                        <div class="field"><span>&nbsp;</span><button type="button" class="btn btn-primary btn-fill" id="btnManualTarget">Set target</button></div>
+                    </div>
+                </div>
+                <div id="targetForm" hidden>
+                    <div class="field-grid">
+                        <label class="field"><span>Latitude</span><input type="text" inputmode="decimal" id="inLat" autocomplete="off"></label>
+                        <label class="field"><span>Longitude</span><input type="text" inputmode="decimal" id="inLon" autocomplete="off"></label>
+                        <label class="field"><span>Altitude (m above home)</span><input type="text" inputmode="decimal" id="inTAlt" autocomplete="off"></label>
+                        <div class="field"><span>Ground here</span><button type="button" class="btn btn-quiet" id="btnSnapGround" title="Set target altitude to the ground height">--</button></div>
+                    </div>
+                    <div class="rows rows-tight">
+                        <div class="row"><span>Distance</span><b id="tgtAerial">--</b></div>
+                        <div class="row"><span>Path length</span><b id="tgtPath">--</b></div>
+                        <div class="row"><span>Bearing</span><b id="tgtBearing">--</b></div>
+                        <div class="row"><span>ETA</span><b id="tgtEta">--</b></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Strike setup -->
+            <section class="panel" id="setupCard" hidden>
+                <div class="panel-head">
+                    <h2 class="panel-title">Strike setup</h2>
+                    <span class="badge" id="setupStatus"></span>
+                </div>
+                <div class="steppers">
+                    <div class="stepper" data-key="heading" data-step="5" data-min="0" data-max="359" data-wrap="1">
+                        <span class="stepper-label">Heading (deg)</span>
+                        <div class="stepper-row"><button type="button" data-d="-1" aria-label="Decrease">&minus;</button><input type="text" inputmode="numeric"><button type="button" data-d="1" aria-label="Increase">+</button></div>
+                        <span class="stepper-unit">into target</span>
+                    </div>
+                    <div class="stepper" data-key="diveAngle" data-step="1" data-min="10" data-max="80">
+                        <span class="stepper-label">Dive angle (deg)</span>
+                        <div class="stepper-row"><button type="button" data-d="-1" aria-label="Decrease">&minus;</button><input type="text" inputmode="numeric"><button type="button" data-d="1" aria-label="Increase">+</button></div>
+                        <button type="button" class="stepper-unit" id="diveHint" disabled></button>
+                    </div>
+                    <div class="stepper" data-key="entryAlt" data-step="10" data-min="20" data-max="2000">
+                        <span class="stepper-label">Entry altitude (m)</span>
+                        <div class="stepper-row"><button type="button" data-d="-1" aria-label="Decrease">&minus;</button><input type="text" inputmode="numeric"><button type="button" data-d="1" aria-label="Increase">+</button></div>
+                        <button type="button" class="stepper-unit" id="entryHint" disabled></button>
+                    </div>
+                </div>
+                <p class="note">Choose the heading. Entry altitude and dive angle are set from the terrain for that heading. Drag G on the map (around: heading, in or out: dive angle) or the orange dive line in the profile to set the dive angle yourself.</p>
+            </section>
+
+            <!-- Plan -->
+            <section class="panel" id="planCard" hidden>
+                <div class="panel-head">
+                    <h2 class="panel-title">Run-in plan</h2>
+                    <span class="badge" id="planStatus"></span>
+                </div>
+                <p class="note" id="planNote"></p>
+                <div class="btn-row">
+                    <button type="button" class="btn" id="btnStraight" aria-pressed="false">Straight in</button>
+                    <button type="button" class="btn" id="btnAddPoint" aria-pressed="false">Add point</button>
+                    <button type="button" class="btn" id="btnResetPlan">Reset</button>
+                    <button type="button" class="btn btn-danger" id="btnDeletePoint" hidden>Delete point</button>
+                </div>
+            </section>
+
+            <!-- Strike control -->
+            <section class="panel" id="runCard" hidden>
+                <div class="panel-head">
+                    <h2 class="panel-title">Strike run</h2>
+                    <span class="badge" id="runStatus"></span>
+                </div>
+                <button type="button" class="hold-btn" id="btnStart">
+                    <span class="hold-fill"></span>
+                    <span class="hold-label">Hold to start strike</span>
+                </button>
+                <button type="button" class="btn btn-abort" id="btnAbort" hidden>Abort strike</button>
+                <p class="note" id="runHint">Starts the strike script on the backend with this plan.</p>
+            </section>
+
+            <!-- Saved missions (this server's own database) -->
+            <section class="panel" id="missionCard">
+                <div class="panel-head">
+                    <h2 class="panel-title">Missions</h2>
+                    <span class="badge" id="missionCount"></span>
+                </div>
+                <div class="inline-form">
+                    <input type="text" id="missionName" placeholder="Mission name" autocomplete="off" spellcheck="false" maxlength="64">
+                    <button type="button" class="btn btn-primary" id="btnSaveMission">Save</button>
+                </div>
+                <p class="note" id="missionNote">Confirm mission saves it here. Load shows the saved route on the map; Deploy sends it to the aircraft Radxa (it arrives disarmed).</p>
+                <div class="list" id="missionList"></div>
+            </section>
+
+            <!-- Offline maps (this server's tile store) -->
+            <section class="panel" id="mapsCard">
+                <div class="panel-head">
+                    <h2 class="panel-title">Offline maps</h2>
+                    <span class="badge" id="mapsBadge"></span>
+                </div>
+                <div class="have">
+                    <div class="have-row" id="haveImagery"><i></i><span><b>Satellite map</b><small>--</small></span></div>
+                    <div class="have-row" id="haveTerrain"><i></i><span><b>Terrain</b><small>--</small></span></div>
+                    <div class="have-row" id="haveObstacles"><i></i><span><b>Obstacles</b><small>--</small></span></div>
+                </div>
+                <div class="job" id="mapsJob" hidden>
+                    <div class="job-head"><span id="mapsJobText"></span><button type="button" class="text-btn text-btn-danger" id="btnMapsCancel">Cancel</button></div>
+                    <div class="bar"><i id="mapsJobBar"></i></div>
+                    <div class="job-queue" id="mapsQueue" hidden></div>
+                </div>
+                <div class="job" id="filesJob" hidden>
+                    <div class="job-head"><span id="filesJobText"></span><button type="button" class="text-btn text-btn-danger" id="btnFilesCancel">Cancel</button></div>
+                    <div class="bar bar-files"><i id="filesJobBar"></i></div>
+                </div>
+                <div class="btn-row two">
+                    <button type="button" class="btn btn-primary" id="btnMapsDownload">Download an area</button>
+                    <button type="button" class="btn" id="btnMapsImport">Add maps from files</button>
+                </div>
+                <p class="note" id="mapsNote"></p>
+                <label class="switch-row"><span><b>Use internet when available</b><small id="mapsModeNote">Missing map tiles are fetched once and kept on this ground station.</small></span><input type="checkbox" id="mapsOnline" class="switch"></label>
+                <label class="switch-row"><span><b>Show map coverage</b><small>Outline downloaded areas, map packs and DEM files on the map.</small></span><input type="checkbox" id="mapsShowAreas" class="switch"></label>
+                <div class="list-title" id="mapsAreaTitle" hidden>Downloaded areas and map packs</div>
+                <div class="list" id="mapsAreaList"></div>
+                <div class="list-title" id="mapsDemTitle" hidden>Elevation (DEM) files</div>
+                <div class="list" id="mapsDemList"></div>
+                <details class="more">
+                    <summary>Storage</summary>
+                    <div class="rows rows-tight">
+                        <div class="row"><span>Stored here</span><b id="mapsUsage">--</b></div>
+                        <div class="row"><span>Free space</span><b id="mapsFree">--</b></div>
+                    </div>
+                    <div class="btn-row"><button type="button" class="btn btn-danger" id="btnMapsClearCache">Clear browsing cache</button></div>
+                    <p class="note">Deletes tiles kept while the map was used online. Downloaded areas, packs and DEM files stay.</p>
+                </details>
+            </section>
+
+            <!-- Run history -->
+            <section class="panel" id="historyCard">
+                <div class="panel-head">
+                    <h2 class="panel-title">Run history</h2>
+                    <span class="head-actions"><button type="button" class="text-btn" id="btnRefreshRuns">Refresh</button><button type="button" class="text-btn text-btn-danger" id="btnClearRuns">Clear</button></span>
+                </div>
+                <div class="list" id="runList"><p class="empty">No runs yet.</p></div>
+            </section>
+
+            <!-- Aircraft agent mission controls (same proxied controls as desktop). -->
+            <section class="panel aircraft-card" id="aircraftPanel">
+                <div class="panel-head aircraft-head">
+                    <button type="button" class="aircraft-toggle" id="aircraftToggle" aria-expanded="false" aria-controls="aircraftBody">
+                        <span class="panel-title">Aircraft mission</span>
+                        <span class="ac-head-actions"><span class="ac-state ac-state-not_set" id="acStateBadge" role="status" aria-live="polite">NOT SET</span><span class="ac-chevron" aria-hidden="true">⌄</span></span>
+                    </button>
+                    <button type="button" class="text-btn aircraft-gear" id="acGearBtn" aria-label="Toggle aircraft URL settings" title="Aircraft agent URL">⚙</button>
+                </div>
+                <div class="aircraft-body" id="aircraftBody" hidden>
+                    <div class="ac-config-row" id="acConfigRow">
+                        <div class="ac-config-top"><span class="ac-config-hint" id="acConfigHint">Enter the aircraft agent URL, e.g. http://192.168.1.42:8100</span></div>
+                        <div class="ac-config-fields"><input type="url" id="acUrlInput" aria-label="Aircraft agent URL" inputmode="url" placeholder="http://&lt;radxa-ip&gt;:8100" autocomplete="url" spellcheck="false"><button type="button" class="btn btn-primary" id="acUrlSaveBtn">Set</button></div>
+                    </div>
+                    <div class="ac-row"><span>Plan</span><b id="acPlanName">—</b></div>
+                    <div class="ac-row"><span>Run</span><b id="acRunId">—</b></div>
+                    <div class="ac-row" id="acRecycleRow" hidden><span>RC recycle</span><b id="acRecycle">—</b></div>
+                    <div class="ac-row"><span>Code</span><b class="ac-sha" id="acSha">—</b></div>
+                    <div class="ac-sha-warn" id="acShaWarn" hidden>Aircraft code differs from the ground station.</div>
+                    <div class="ac-not-ready" id="acNotReady" hidden></div>
+                    <div class="ac-gate-banner" id="acGateBanner" hidden></div>
+                    <div class="ac-log-box" id="acLogBox" hidden></div>
+                    <div class="ac-buttons">
+                        <button type="button" class="btn" id="acArmBtn" disabled title="Arm the loaded plan">Arm</button>
+                        <button type="button" class="btn btn-primary" id="acStartBtn" disabled title="Launch the dive from the armed plan">Start</button>
+                        <button type="button" class="btn btn-danger" id="acAbortBtn" disabled title="Abort the running dive and recover the aircraft">Abort</button>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </aside>
+
+    <!-- Bottom sheet: elevation profile -->
+    <section class="sheet" id="sheet" aria-label="Elevation profile">
+        <header class="sheet-head" id="sheetHead">
+            <div class="sheet-title"><span class="chev chev-up"></span>Elevation profile</div>
+            <div class="sheet-summary" id="sheetSummary"></div>
+            <button type="button" class="text-btn" id="btnProfileRefresh" title="Reload terrain and obstacles">Refresh</button>
+        </header>
+        <div class="sheet-body" id="sheetBody">
+            <div class="chart-wrap">
+                <canvas id="profileCanvas"></canvas>
+                <div class="sheet-empty" id="sheetEmpty"></div>
+            </div>
+            <div class="sheet-foot">
+                <div class="legend" id="legend"></div>
+                <div class="source" id="source"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Entry altitude wheel: iPad-style picker, right side, above the profile -->
+    <aside class="wheel" id="altWheel" aria-label="Entry altitude" aria-hidden="true">
+        <div class="wheel-head" id="wheelHead">
+            <span class="wheel-title">Entry alt</span>
+            <span class="wheel-readout"><b id="wheelValue">--</b> m</span>
+        </div>
+        <div class="wheel-view">
+            <div class="wheel-scroll" id="wheelScroll" tabindex="0" role="spinbutton" aria-orientation="vertical" aria-label="Entry altitude in metres above home"></div>
+            <div class="wheel-band" aria-hidden="true"></div>
+        </div>
+        <button type="button" class="wheel-auto" id="btnWheelAuto" aria-pressed="true" disabled>Auto</button>
+    </aside>
+
+    <!-- Mission dock: confirm (lock), clear all, strike -->
+    <div class="dock" id="missionDock" role="group" aria-label="Mission actions" aria-hidden="false" inert>
+        <div class="dock-row">
+            <button type="button" class="dock-btn dock-confirm" id="btnConfirm" aria-pressed="false" disabled>
+                <span class="dock-dot" aria-hidden="true"></span><span id="btnConfirmText">Confirm mission</span>
+            </button>
+            <button type="button" class="dock-btn dock-clear" id="btnClearAll">Clear all</button>
+            <button type="button" class="hold-btn dock-strike" id="btnDockStart" disabled>
+                <span class="hold-fill"></span>
+                <span class="hold-label">Hold to strike</span>
+            </button>
+            <button type="button" class="dock-btn dock-abort" id="btnDockAbort" hidden>Abort strike</button>
+        </div>
+        <p class="dock-hint" id="dockHint" aria-live="polite"></p>
+    </div>
+
+    <!-- Floating "move target here" action -->
+    <div class="tap-action" id="tapAction" hidden>
+        <button type="button" class="btn btn-primary" id="btnMoveTarget">Move target here</button>
+    </div>
+
+    <!-- Settings -->
+    <div class="modal" id="settingsModal" hidden>
+        <div class="modal-card" role="dialog" aria-labelledby="settingsTitle">
+            <h2 class="panel-title" id="settingsTitle">Settings</h2>
+            <label class="field"><span>MAVLink connection (used by the strike script)</span><input type="text" id="setConn" autocomplete="off" spellcheck="false"></label>
+            <div class="field-grid">
+                <label class="field"><span>Turn radius (m)</span><input type="text" inputmode="numeric" id="setTurn"></label>
+                <label class="field"><span>Safety margin (m)</span><input type="text" inputmode="numeric" id="setMargin"></label>
+            </div>
+            <label class="switch-row"><span><b>Aircraft already airborne</b><small>Skip arm and take-off. Leave off to let the script arm and take off.</small></span><input type="checkbox" id="setNoTakeoff" class="switch"></label>
+            <div class="btn-row end">
+                <button type="button" class="btn" id="btnSettingsCancel">Cancel</button>
+                <button type="button" class="btn btn-primary" id="btnSettingsSave">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Offline map download: choose the area by two corner points -->
+    <aside class="picker" id="areaPicker" hidden aria-label="Download an area">
+        <div class="picker-head">
+            <h2 class="panel-title">Download an area</h2>
+            <button type="button" class="text-btn" id="btnPickerClose">Close</button>
+        </div>
+        <div class="picker-body">
+            <div class="step"><span class="step-n">1</span><b>Choose the area</b></div>
+            <p class="note" id="pickerHelp">Tap the map at two opposite corners of the area. Drag a corner to adjust it, or type its coordinates.</p>
+            <div class="corner">
+                <span class="corner-tag c1">1</span>
+                <label class="field"><span>Latitude</span><input type="text" inputmode="decimal" id="c1Lat" autocomplete="off" placeholder="23.2400"></label>
+                <label class="field"><span>Longitude</span><input type="text" inputmode="decimal" id="c1Lon" autocomplete="off" placeholder="77.4000"></label>
+            </div>
+            <div class="corner">
+                <span class="corner-tag c2">2</span>
+                <label class="field"><span>Latitude</span><input type="text" inputmode="decimal" id="c2Lat" autocomplete="off" placeholder="23.2000"></label>
+                <label class="field"><span>Longitude</span><input type="text" inputmode="decimal" id="c2Lon" autocomplete="off" placeholder="77.4500"></label>
+            </div>
+            <div class="btn-row">
+                <button type="button" class="btn" id="btnPickerView">Use visible map</button>
+                <button type="button" class="btn" id="btnPickerReset">Start again</button>
+            </div>
+            <p class="picker-size" id="pickerSize">No area yet</p>
+
+            <div class="step"><span class="step-n">2</span><b>What to download</b></div>
+            <label class="field"><span>Name</span><input type="text" id="mapsName" autocomplete="off" spellcheck="false" maxlength="64" placeholder="e.g. Range north"></label>
+            <div class="field-grid">
+                <label class="field"><span>Map detail</span>
+                    <select id="mapsZoom">
+                        <option value="14">Low (~10 m)</option>
+                        <option value="15">Medium (~5 m)</option>
+                        <option value="16">High (~2.5 m)</option>
+                        <option value="17" selected>Very high (~1.2 m)</option>
+                        <option value="18">Maximum (~0.6 m)</option>
+                    </select>
+                </label>
+                <label class="field"><span>Terrain detail</span>
+                    <select id="mapsElev">
+                        <option value="12">Coarse (~38 m)</option>
+                        <option value="13">Medium (~19 m)</option>
+                        <option value="14" selected>Fine (~10 m)</option>
+                    </select>
+                </label>
+            </div>
+            <label class="switch-row"><span><b>Place names</b><small>Towns, villages and borders.</small></span><input type="checkbox" id="mapsLabels" class="switch" checked></label>
+            <label class="switch-row"><span><b>Obstacles</b><small>Buildings, towers, power lines.</small></span><input type="checkbox" id="mapsObstacles" class="switch" checked></label>
+            <p class="note" id="mapsEstimate">Choose the area first.</p>
+        </div>
+        <div class="picker-foot">
+            <button type="button" class="btn" id="btnMapsModalCancel">Cancel</button>
+            <button type="button" class="btn btn-primary" id="btnMapsStart" disabled>Download</button>
+        </div>
+    </aside>
+
+    <!-- Add maps from files: map pack, DEM, map folder -->
+    <div class="modal" id="importModal" hidden>
+        <div class="modal-card modal-import" role="dialog" aria-labelledby="importTitle">
+            <div class="panel-head">
+                <h2 class="panel-title" id="importTitle">Add maps from files</h2>
+                <button type="button" class="text-btn" id="btnImportClose">Close</button>
+            </div>
+
+            <section class="imp">
+                <div class="imp-head"><span class="imp-icon">&#128506;</span><span><b>Map pack</b><small>A Terrain Route Planner offline map pack, for example "Thar Offline Maps": satellite imagery and terrain for a whole region. It is checked, then copied to this ground station, so the pendrive can be removed afterwards.</small></span></div>
+                <div class="inline-form">
+                    <input type="text" id="packPath" placeholder="Folder of the map pack" autocomplete="off" spellcheck="false">
+                    <button type="button" class="btn" id="btnPackBrowse">Browse&hellip;</button>
+                </div>
+                <button type="button" class="btn btn-primary btn-fill" id="btnPackImport">Import map pack</button>
+                <p class="note" id="packStatus"></p>
+            </section>
+
+            <section class="imp">
+                <div class="imp-head"><span class="imp-icon">&#9968;</span><span><b>Elevation file (DEM)</b><small>A GeoTIFF elevation file (.tif / .tiff, any projection). Where it covers the ground it is used for terrain instead of the downloaded heights.</small></span></div>
+                <label class="file-pick">
+                    <input type="file" id="demFile" accept=".tif,.tiff,.mbtiles">
+                    <span class="btn btn-fill" id="demFileLabel">Choose a file from this device&hellip;</span>
+                </label>
+                <div class="or">or a file on the ground station</div>
+                <div class="inline-form">
+                    <input type="text" id="demPath" placeholder="/path/to/elevation.tif" autocomplete="off" spellcheck="false">
+                    <button type="button" class="btn" id="btnDemBrowse">Browse&hellip;</button>
+                </div>
+                <button type="button" class="btn btn-primary btn-fill" id="btnDemAdd">Add elevation file</button>
+                <div class="bar" id="demUploadBar" hidden><i></i></div>
+                <p class="note" id="demStatus"></p>
+            </section>
+
+            <details class="more imp">
+                <summary>Use a map folder without copying it</summary>
+                <p class="note">Reads tiles where they are: a Terrain Route Planner <code>data/offline</code> folder or map pack. Use this for very large packs on a disk that stays plugged in.</p>
+                <div class="inline-form">
+                    <input type="text" id="mapsFolder" placeholder="/path/to/map folder" autocomplete="off" spellcheck="false">
+                    <button type="button" class="btn" id="btnMapsAddFolder">Add</button>
+                </div>
+            </details>
+            <p class="note">Browse&hellip; opens a window on the ground station's own screen, so it works in a browser on that computer. On the tablet, type the location.</p>
+        </div>
+    </div>
+
+    <!-- Run log -->
+    <div class="modal" id="logModal" hidden>
+        <div class="modal-card modal-wide" role="dialog" aria-labelledby="logTitle">
+            <div class="panel-head">
+                <h2 class="panel-title" id="logTitle">Run log</h2>
+                <span class="badge" id="logStatus"></span>
+            </div>
+            <div class="rows" id="logSummary"></div>
+            <pre class="log" id="logText"></pre>
+            <div class="btn-row end">
+                <button type="button" class="btn" id="btnLogRefresh">Refresh</button>
+                <button type="button" class="btn btn-primary" id="btnLogClose">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+</div>
+
+<script src="vendor/chartjs/chart.umd.min.js?v=__BUILD__"></script>
+<script src="vendor/leaflet/leaflet.js?v=__BUILD__"></script>
+<script src="js/desk-tracker.js?v=__BUILD__"></script>
+<script type="module" src="js/app.js?v=__BUILD__"></script>
+</body>
+</html>
