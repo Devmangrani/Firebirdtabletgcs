@@ -1,6 +1,6 @@
 // Left sidebar — telemetry, target, strike setup, plan, strike, missions, history.
 
-import { CFG, STORAGE, GROUNDED_MSG, groundedWithNoTakeoff, loadPref, savePref } from '../config.js';
+import { CFG, STORAGE, GROUNDED_MSG, groundedWithNoTakeoff, loadPref, savePref, DEMO_MODE } from '../config.js';
 import { bearing } from '../core/geo.js';
 import { fmtAlt, fmtDist, fmtHdg, fmtNum, fmtTime, esc } from '../core/format.js';
 
@@ -74,7 +74,7 @@ export class Sidebar {
             else if (link.stale) { cls = 'bad'; text = `No telemetry${Number.isFinite(link.ageS) ? ` · ${Math.round(link.ageS)}s` : ''}`; }
             else { cls = 'ok'; text = ''; }
         } else if (link.ws === 'closed') { cls = 'bad'; text = ''; }
-        chip.hidden = !text;
+        chip.hidden = DEMO_MODE || !text;
         chip.className = `pill ${cls}`;
         chip.lastElementChild.textContent = text;
 

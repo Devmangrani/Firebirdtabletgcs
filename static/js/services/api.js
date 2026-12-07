@@ -138,7 +138,137 @@ function routeAroundRadius(start, end, radius, count = 5) {
     }
     return direct();
 }
-export function makeDemoPlan(config, ingress, start) {
+
+function sampleLine(points, count) {
+    const lengths = [0];
+    for (let i = 1; i < points.length; i++) lengths.push(lengths[i - 1] + Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y));
+    const total = lengths[lengths.length - 1];
+    return Array.from({ length: count }, (_, idx) => {
+        const d = total * (idx + 1) / (count + 1);
+        let i = 1;
+        while (i < lengths.length - 1 && lengths[i] < d) i++;
+        const leg = lengths[i] - lengths[i - 1];
+        const t = leg ? (d - lengths[i - 1]) / leg : 0;
+        return { x: points[i - 1].x + (points[i].x - points[i - 1].x) * t, y: points[i - 1].y + (points[i].y - points[i - 1].y) * t };
+    });
+}
+
+function mod2pi(angle) {
+    return ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+}
+
+function dubinsCandidates(start, end, startHeading, endHeading, radius) {
+    const dx = (end.x - start.x) / radius;
+    const dy = (end.y - start.y) / radius;
+    const d = Math.hypot(dx, dy);
+    const theta = Math.atan2(dy, dx);
+    const alpha = mod2pi(startHeading - theta);
+    const beta = mod2pi(endHeading - theta);
+    const sa = Math.sin(alpha), sb = Math.sin(beta);
+    const ca = Math.cos(alpha), cb = Math.cos(beta);
+    const cab = Math.cos(alpha - beta);
+    const paths = [];
+    const add = (types, t, p, q) => {
+        if ([t, p, q].every(Number.isFinite) && p >= 0) paths.push({ types, lengths: [t, p, q], total: (t + p + q) * radius });
+    };
+
+    let p2 = 2 + d * d - 2 * cab + 2 * d * (sa - sb);
+    if (p2 >= 0) {
+        const tmp = Math.atan2(cb - ca, d + sa - sb);
+        add('LSL', mod2pi(-alpha + tmp), Math.sqrt(p2), mod2pi(beta - tmp));
+    }
+    p2 = 2 + d * d - 2 * cab + 2 * d * (-sa + sb);
+    if (p2 >= 0) {
+        const tmp = Math.atan2(ca - cb, d - sa + sb);
+        add('RSR', mod2pi(alpha - tmp), Math.sqrt(p2), mod2pi(-beta + tmp));
+    }
+    p2 = -2 + d * d + 2 * cab + 2 * d * (sa + sb);
+    if (p2 >= 0) {
+        const p = Math.sqrt(p2);
+        const tmp = Math.atan2(-ca - cb, d + sa + sb) - Math.atan2(-2, p);
+        add('LSR', mod2pi(-alpha + tmp), p, mod2pi(-beta + tmp));
+    }
+    p2 = d * d - 2 + 2 * cab - 2 * d * (sa + sb);
+    if (p2 >= 0) {
+        const p = Math.sqrt(p2);
+        const tmp = Math.atan2(ca + cb, d - sa - sb) - Math.atan2(2, p);
+        add('RSL', mod2pi(alpha - tmp), p, mod2pi(beta - tmp));
+    }
+    let tmp = (6 - d * d + 2 * cab + 2 * d * (sa - sb)) / 8;
+    if (Math.abs(tmp) <= 1) {
+        const p = mod2pi(Math.PI * 2 - Math.acos(tmp));
+        const t = mod2pi(alpha - Math.atan2(ca - cb, d - sa + sb) + p / 2);
+        add('RLR', t, p, mod2pi(alpha - beta - t + p));
+    }
+    tmp = (6 - d * d + 2 * cab + 2 * d * (-sa + sb)) / 8;
+    if (Math.abs(tmp) <= 1) {
+        const p = mod2pi(Math.PI * 2 - Math.acos(tmp));
+        const t = mod2pi(-alpha - Math.atan2(ca - cb, d + sa - sb) + p / 2);
+        add('LRL', t, p, mod2pi(beta - alpha - t + p));
+    }
+    return paths;
+}
+
+function sampleDubins(start, heading, path, radius, end) {
+    let pose = { ...start, heading };
+    const points = [start];
+    for (let i = 0; i < path.types.length; i++) {
+        const kind = path.types[i];
+        const amount = path.lengths[i];
+        const turn = kind === 'L' || kind === 'R';
+        const count = turn ? Math.max(2, Math.ceil(amount / (Math.PI / 72))) : Math.max(1, Math.ceil(amount * radius / 25));
+        const origin = pose;
+        for (let j = 1; j <= count; j++) {
+            const f = j / count;
+            if (!turn) {
+                const dist = amount * radius * f;
+                points.push({ x: origin.x + Math.cos(origin.heading) * dist, y: origin.y + Math.sin(origin.heading) * dist });
+            } else {
+                const sign = kind === 'L' ? 1 : -1;
+                const h = origin.heading + sign * amount * f;
+                const x = kind === 'L'
+                    ? origin.x + radius * (Math.sin(h) - Math.sin(origin.heading))
+                    : origin.x + radius * (Math.sin(origin.heading) - Math.sin(h));
+                const y = kind === 'L'
+                    ? origin.y - radius * (Math.cos(h) - Math.cos(origin.heading))
+                    : origin.y + radius * (Math.cos(h) - Math.cos(origin.heading));
+                points.push({ x, y });
+            }
+        }
+        pose = turn
+            ? { ...points[points.length - 1], heading: origin.heading + (kind === 'L' ? 1 : -1) * amount }
+            : { ...points[points.length - 1], heading: origin.heading };
+    }
+    const last = points[points.length - 1];
+    if (Math.hypot(last.x - end.x, last.y - end.y) > 2) return null;
+    points[points.length - 1] = end;
+    return points;
+}
+
+function buildCurvedRunIn(start, end, approach, minRadius, clearance) {
+    const distance = Math.hypot(end.x - start.x, end.y - start.y);
+    if (distance < 1) return null;
+    const startCompass = Number.isFinite(start.heading) ? start.heading * Math.PI / 180 : Math.atan2(end.x - start.x, end.y - start.y);
+    const startHeading = Math.PI / 2 - startCompass;
+    const endHeading = Math.atan2(approach.y, approach.x);
+    let best = null;
+    for (const radius of [minRadius, minRadius * 1.25, minRadius * 1.5, minRadius * 2, minRadius * 3]) {
+        for (const candidate of dubinsCandidates(start, end, startHeading, endHeading, radius)) {
+            const path = sampleDubins(start, startHeading, candidate, radius, end);
+            if (!path) continue;
+            let clear = true;
+            for (let i = 1; i < path.length; i++) {
+                if (segmentRadius(path[i - 1], path[i]) <= clearance) { clear = false; break; }
+            }
+            if (!clear) continue;
+            if (!best || candidate.total < best.length) best = { path, length: candidate.total };
+        }
+    }
+    if (!best) return null;
+    return { path: best.path.slice(1), handles: sampleLine(best.path, 5) };
+}
+
+export function makeDemoPlan(config, ingress, start, options = {}) {
     const [lat, lon, alt] = String(config.net).split(',').map(Number);
     const target = { lat, lon, alt };
     const heading = Number(config.heading) || 270;
@@ -148,24 +278,36 @@ export function makeDemoPlan(config, ingress, start) {
     const A = destination(lat, lon, (heading + 180) % 360, gDist + (Number(config.align_dist) || 300));
     const G = destination(lat, lon, (heading + 180) % 360, gDist);
     let points = ingress || [900, 600, 300].map(d => destination(lat, lon, (heading + 180) % 360, gDist + 300 + d));
-    // The browser demo has no backend planner, so build the aircraft-to-run-in
-    // leg here. Keep these points editable just like the target-side ingress.
+    let route = null;
     if (!ingress && start && Number.isFinite(start.lat) && Number.isFinite(start.lon)) {
-        // Use a straight line when it clears the G-radius; otherwise route
-        // around the circle and verify the five editable segments stay clear.
         const scaleLon = 111320 * Math.cos(start.lat * Math.PI / 180);
-        const sx = (start.lon - lon) * scaleLon;
-        const sy = (start.lat - lat) * 110574;
-        const end = { x: (A.lon - lon) * scaleLon, y: (A.lat - lat) * 110574 };
-        points = routeAroundRadius({ x: sx, y: sy }, end, gDist).map(p => ({
-            lat: p.y / 110574 + lat,
-            lon: p.x / scaleLon + lon,
-            alt: entry,
-        }));
+        const p0 = { x: (start.lon - lon) * scaleLon, y: (start.lat - lat) * 110574 };
+        const pA = { x: (A.lon - lon) * scaleLon, y: (A.lat - lat) * 110574 };
+        const pG = { x: (G.lon - lon) * scaleLon, y: (G.lat - lat) * 110574 };
+        const clearance = gDist + 30;
+        if (options.straightIn) {
+            // Explicit STRAIGHT IN: direct, evenly spaced handles when clear;
+            // retain the radius bypass if a direct line would clip the circle.
+            points = routeAroundRadius(p0, pA, gDist, 5);
+            route = [...points, pA];
+        } else {
+            const curved = buildCurvedRunIn(p0, pA, { x: pG.x - pA.x, y: pG.y - pA.y }, Number(options.turnRadius) || 200, clearance);
+            if (curved) {
+                points = curved.handles;
+                route = curved.path;
+            } else {
+                // Keep the route clear if this geometry cannot fit a smooth
+                // fixed-wing curve outside the target radius.
+                points = routeAroundRadius(p0, pA, gDist, 5);
+                route = [...points, pA];
+            }
+        }
+        points = points.map(p => ({ lat: p.y / 110574 + lat, lon: p.x / scaleLon + lon, alt: entry }));
+        route = route.map(p => ({ lat: p.y / 110574 + lat, lon: p.x / scaleLon + lon, alt: entry }));
     }
     const waypoints = points.map((p, i) => ({ lat: Array.isArray(p) ? p[0] : p.lat, lon: Array.isArray(p) ? p[1] : p.lon, alt: Array.isArray(p) ? p[2] : entry, editable: true, role: 'runin' }));
     waypoints.push({ lat: A.lat, lon: A.lon, alt: entry, editable: false, role: 'A' });
-    return { waypoints, gothrough: { lat: G.lat, lon: G.lon, alt: entry }, align_a: A, heading_deg: heading, start: { source: 'demo' } };
+    return { waypoints, route, gothrough: { lat: G.lat, lon: G.lon, alt: entry }, align_a: A, heading_deg: heading, start: { source: 'demo' } };
 }
 async function demoRequest(method, path, body) {
     if (['/plan/preview', '/plan/straight', '/plan/recompute'].includes(path)) {
@@ -179,7 +321,7 @@ async function demoRequest(method, path, body) {
     }
     if (path.startsWith('/plan/') && method === 'DELETE') { localStorage.setItem(DEMO_STORE, JSON.stringify(demoRead().filter(x => x.name !== decodeURIComponent(path.slice(6))))); return { ok: true }; }
     if (path.includes('/maps/')) {
-        if (path.endsWith('/estimate')) return { tiles: 250, bytes: 32000000, elevation_tiles: 40 };
+        if (path.endsWith('/estimate')) return { total: 250, approx_mb: 32, too_big: false, limit: 10000, tiles: 250, bytes: 32000000, elevation_tiles: 40 };
         if (path.endsWith('/download')) return { id: 'browser-demo', state: 'running', name: 'Demo area' };
         if (path.endsWith('/status')) return { online: 'online', mode: 'auto', areas: [], sources: [], dems: [], imagery_files: [], job: { state: 'idle' }, file_job: { state: 'idle' }, usage: 0 };
         if (path.endsWith('/usage')) return { bytes: 0, free: 0 };

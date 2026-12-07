@@ -32,10 +32,10 @@ const store = createStore({
     link: { ws: 'connecting', stale: true, ageS: null },
     target: null,
     targetGroundAmsl: null,
-    // straight: heading follows the aircraft (backend straight planner). entryAuto /
-    // diveAuto: the value is set from the terrain for the chosen heading; false
+    // straight: operator explicitly requested STRAIGHT IN. entryAuto / diveAuto
+    // are set from terrain for the chosen heading; false
     // once the operator sets it by hand.
-    params: { heading: 270, diveAngle: CFG.defaultDiveAngle, entryAlt: CFG.defaultEntryAboveNet, alignDist: CFG.defaultAlignDist, straight: true, entryAuto: true, diveAuto: true },
+    params: { heading: 270, diveAngle: CFG.defaultDiveAngle, entryAlt: CFG.defaultEntryAboveNet, alignDist: CFG.defaultAlignDist, straight: false, entryAuto: true, diveAuto: true },
     settings: { ...defaultSettings, ...loadPref(STORAGE.settings, {}) },
     plan: null,
     planState: { state: 'idle' },

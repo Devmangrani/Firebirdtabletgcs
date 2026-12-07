@@ -22,7 +22,7 @@ export class TelemetryClient {
         };
         this.link = { ws: 'connecting', stale: true, ageS: null };
         this._onVisible = () => {
-            if (document.visibilityState === 'visible' && (!this.ws || this.ws.readyState > 1)) this._connectNow();
+            if (!DEMO_MODE && document.visibilityState === 'visible' && (!this.ws || this.ws.readyState > 1)) this._connectNow();
         };
         document.addEventListener('visibilitychange', this._onVisible);
     }
@@ -60,6 +60,7 @@ export class TelemetryClient {
     }
 
     _connectNow() {
+        if (DEMO_MODE || this._closed) return;
         clearTimeout(this._reconnectTimer);
         if (this.ws && this.ws.readyState <= 1) return;
         const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';

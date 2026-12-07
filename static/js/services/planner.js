@@ -121,7 +121,10 @@ export class PlanService {
             : undefined;
         try {
             if (DEMO_MODE) {
-                const plan = makeDemoPlan(this.configFor(s), null, hasUav ? t : null);
+                const plan = makeDemoPlan(this.configFor(s), null, hasUav ? t : null, {
+                    straightIn: !!s.params.straight,
+                    turnRadius: s.settings.turnRadius,
+                });
                 this._commit(seq, plan, { edited: false, straight: !!s.params.straight, source: 'demo' });
                 return;
             }

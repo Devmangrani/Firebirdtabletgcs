@@ -17,6 +17,10 @@ import { toast } from './toast.js';
 import { DEMO_MODE } from '../config.js';
 
 const $ = (id) => document.getElementById(id);
+const localeCount = (value) => {
+    const n = Number(value);
+    return Number.isFinite(n) ? n.toLocaleString() : '0';
+};
 
 const fmtBytes = (b) => {
     if (!Number.isFinite(b)) return '--';
@@ -176,7 +180,7 @@ export class OfflineMapsPanel {
         if (areas.length || sources.some(s => s.elevation)) terParts.push('downloaded heights');
         this._have('haveTerrain', terParts.length > 0, terParts.join(' · ') || 'Nothing stored yet');
         const obs = areas.filter(a => a.obstacles).reduce((n, a) => n + (a.obstacle_count || 0), 0);
-        this._have('haveObstacles', obs > 0, obs > 0 ? `${obs.toLocaleString()} buildings, towers and lines` : 'Downloaded with an area');
+        this._have('haveObstacles', obs > 0, obs > 0 ? `${localeCount(obs)} buildings, towers and lines` : 'Downloaded with an area');
 
         const busy = st.job && st.job.state === 'running';
         $('btnMapsDownload').disabled = st.mode !== 'auto' || !this.mv;
@@ -254,15 +258,15 @@ export class OfflineMapsPanel {
         let what;
         if (job.kind === 'download') {
             pct = job.total ? job.done / job.total : 0;
-            what = job.step === 'obstacles' ? 'obstacles' : `${STEP[job.step] || job.step} · ${job.done.toLocaleString()} / ${job.total.toLocaleString()} tiles`;
+            what = job.step === 'obstacles' ? 'obstacles' : `${STEP[job.step] || job.step} · ${localeCount(job.done)} / ${localeCount(job.total)} tiles`;
             if (job.step === 'obstacles') pct = 1;
         } else if (job.total_mb && /^copying/.test(job.step || '')) {
             pct = (job.copied_mb || 0) / job.total_mb;
-            what = `copying · ${(job.copied_mb || 0).toLocaleString()} of ${job.total_mb.toLocaleString()} MB`;
+            what = `copying · ${localeCount(job.copied_mb)} of ${localeCount(job.total_mb)} MB`;
         } else {
             pct = job.total ? job.done / job.total : 0;
             what = job.step || 'working';
-            if (job.total) what += ` · ${job.done.toLocaleString()} / ${job.total.toLocaleString()} tiles`;
+            if (job.total) what += ` · ${localeCount(job.done)} / ${localeCount(job.total)} tiles`;
         }
         textEl.textContent = `${JOB_WORD[job.kind] || 'Working'} "${job.name}" · ${what}${job.failed ? ` · ${job.failed} failed` : ''}`;
         barEl.style.width = `${Math.round(Math.min(1, pct) * 100)}%`;
@@ -337,7 +341,7 @@ export class OfflineMapsPanel {
             } else if (act === 'del-area') {
                 const a = (st.areas || []).find(x => x.id === b.dataset.id);
                 this._confirm(b, 'Delete', () => api.maps.deleteArea(b.dataset.id)
-                    .then(r => toast(`Deleted "${a ? a.name : 'area'}" (${r.tiles_removed.toLocaleString()} tiles).`, 'info'))
+                    .then(r => toast(`Deleted "${a ? a.name : 'area'}" (${localeCount(r.tiles_removed)} tiles).`, 'info'))
                     .catch(err => toast(err.message, 'error'))
                     .finally(() => this._afterChange()));
             } else if (act === 'del-source') {
@@ -366,7 +370,7 @@ export class OfflineMapsPanel {
             delete b.dataset.confirm;
             b.textContent = 'Clear browsing cache';
             api.maps.clearCache()
-                .then(r => toast(`Removed ${r.tiles_removed.toLocaleString()} cached tiles.`, 'info'))
+                .then(r => toast(`Removed ${localeCount(r.tiles_removed)} cached tiles.`, 'info'))
                 .catch(err => toast(err.message, 'error'))
                 .finally(() => { this._refreshUsage(); if (this.mv) this.mv.refreshTiles(); });
         });
@@ -557,11 +561,11 @@ export class OfflineMapsPanel {
             if (seq !== this._estimateSeq) return;
             if (est.too_big) {
                 el.className = 'note bad';
-                el.textContent = `Too big: ${est.total.toLocaleString()} tiles (limit ${est.limit.toLocaleString()}). Choose a smaller area or lower the map detail.`;
+                el.textContent = `Too big: ${localeCount(est.total)} tiles (limit ${localeCount(est.limit)}). Choose a smaller area or lower the map detail.`;
                 return;
             }
             const size = est.approx_mb >= 1024 ? `${(est.approx_mb / 1024).toFixed(1)} GB` : `${Math.max(1, Math.round(est.approx_mb))} MB`;
-            el.textContent = `About ${size} (${est.total.toLocaleString()} tiles). Tiles already here are skipped.`;
+            el.textContent = `About ${size} (${localeCount(est.total)} tiles). Tiles already here are skipped.`;
             start.disabled = false;
             if (this.status && this.status.job && this.status.job.state === 'running') {
                 el.textContent += ' Another download is running: this one starts when it finishes.';

@@ -32,7 +32,8 @@ export class PlanLayer {
         if (!plan) return;
 
         const nose = this.mv.uavNoseLatLng();
-        const route = [...(nose ? [nose] : []), ...plan.waypoints, plan.gothrough];
+        const runIn = plan.route || plan.waypoints;
+        const route = [...(nose ? [nose] : []), ...runIn, plan.gothrough];
         this._routeLine = L.polyline(this.mv.lls(route), { pane: 'plan', color: 'rgba(165,180,252,0.95)', weight: 3, interactive: false }).addTo(this.layer);
 
         let ei = 0;
@@ -65,6 +66,6 @@ export class PlanLayer {
         if (!plan) return;
         const nose = this.mv.uavNoseLatLng();
         if (!nose) return;
-        this._routeLine.setLatLngs(this.mv.lls([nose, ...plan.waypoints, plan.gothrough]));
+        this._routeLine.setLatLngs(this.mv.lls([nose, ...(plan.route || plan.waypoints), plan.gothrough]));
     }
 }
